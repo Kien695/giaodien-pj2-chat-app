@@ -17,7 +17,8 @@ import Peer from "simple-peer";
 import { useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { Howl } from "howler";
-const defaultAvatar = "/default-avatar.png";
+const defaultAvatar =
+  "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSMF0zOWmldQrCq2UYTNTxZtqJKKqwqu0DjZeOl748DRw&s=10";
 
 const CallControl = ({ label, enabled = true, onClick, children }) => (
   <button
@@ -51,6 +52,7 @@ const CallDialog = ({
   const state = useSelector((state) => state.user);
   const { roomChatId } = useParams();
   const remoteVideoRef = useRef(null);
+  const remoteAudioRef = useRef(null);
   const localVideoRef = useRef(null);
   const localStreamRef = useRef(null);
   const connectionRef = useRef(null);
@@ -62,6 +64,9 @@ const CallDialog = ({
   const [cameraOn, setCameraOn] = useState(true);
   const [speakerOn, setSpeakerOn] = useState(true);
   const [mediaError, setMediaError] = useState("");
+  const [connectedAt, setConnectedAt] = useState(null);
+  const [callDuration, setCallDuration] = useState(0);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 
   const [reciveCall, setReciveCall] = useState(false);
   const [caller, setCaller] = useState(null);
@@ -80,13 +85,22 @@ const CallDialog = ({
   const friendInfo = friend?.user_id || friend || {};
 
   const isGroup = roomInfo?.typeRoom === "group";
-  const displayName = isGroup
+  const roomDisplayName = isGroup
     ? roomInfo.title || "Cuộc gọi nhóm"
     : friendInfo.name || "Người dùng Zalo";
-  const avatar =
+  const roomAvatar =
     (isGroup ? roomInfo.avatar : friendInfo.avatar) || defaultAvatar;
+  const hasIncomingCaller =
+    incomingCallType && caller && typeof caller === "object";
+  const displayName = hasIncomingCaller
+    ? caller.name || roomDisplayName
+    : roomDisplayName;
+  const avatar = hasIncomingCaller
+    ? caller.profilepic || defaultAvatar
+    : roomAvatar;
   const activeCallType = incomingCallType || type;
   const isVideo = activeCallType === "video";
+  const signalingCallType = isVideo ? "video" : "audio";
 
   const ringtoneRef = useRef(null);
 
@@ -122,14 +136,33 @@ const CallDialog = ({
       setMediaError("");
     }
   }, [open, type]);
+
+  useEffect(() => {
+    if (!connectedAt) {
+      setCallDuration(0);
+      return undefined;
+    }
+    const updateDuration = () =>
+      setCallDuration(Math.floor((Date.now() - connectedAt) / 1000));
+    updateDuration();
+    const timer = window.setInterval(updateDuration, 1000);
+    return () => window.clearInterval(timer);
+  }, [connectedAt]);
+
+  const formatDuration = (seconds) => {
+    const minutes = Math.floor(seconds / 60);
+    return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  };
+
   //send to server
   useEffect(() => {
-    if (!open || !isVideo) return undefined;
+    if (!open) return undefined;
 
     let cancelled = false;
     let handleCallAccepted;
     const localVideoElement = localVideoRef.current;
     const remoteVideoElement = remoteVideoRef.current;
+    const remoteAudioElement = remoteAudioRef.current;
 
     const startCamera = async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -139,7 +172,7 @@ const CallDialog = ({
 
       try {
         const currentStream = await navigator.mediaDevices.getUserMedia({
-          video: true, // Enable video
+          video: isVideo,
           audio: {
             echoCancellation: true, //  Reduce echo in audio
             noiseSuppression: true, //  Reduce background noise
@@ -172,20 +205,40 @@ const CallDialog = ({
           //  Emit a "callToUser" event to the server with necessary call details
           socket.emit(
             "callToUser",
-            { callToUserId: friendInfo._id, signalData: data, type },
+            {
+              callToUserId: friendInfo._id,
+              signalData: data,
+              type: signalingCallType,
+              roomChatId,
+            },
             (response) => {
               if (response?.success) callIdRef.current = response.callId;
-              else if (response?.message) toast.error(response.message);
+              else {
+                if (response?.message) toast.error(response.message);
+                peer.destroy();
+                currentStream.getTracks().forEach((track) => track.stop());
+                localStreamRef.current = null;
+                setStream(null);
+                setRemoteStream(null);
+                setMediaError(
+                  response?.message || "Không thể bắt đầu cuộc gọi.",
+                );
+              }
             },
           );
         });
-        peer.on("stream", (remoteStream) => {
-          setRemoteStream(remoteStream);
-          if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = remoteStream; //  Assign remote stream to video element
-            remoteVideoRef.current.muted = false; //  Ensure audio from the remote user is not muted
-            remoteVideoRef.current.volume = 1.0; //  Set volume to normal level
-          }
+        peer.on("stream", setRemoteStream);
+        peer.on("connect", () => setConnectedAt(Date.now()));
+        peer.on("error", () => {
+          if (callIdRef.current)
+            socket.emit("end-call", { callId: callIdRef.current });
+          callIdRef.current = null;
+          localStreamRef.current?.getTracks().forEach((track) => track.stop());
+          localStreamRef.current = null;
+          setStream(null);
+          setRemoteStream(null);
+          setConnectedAt(null);
+          setMediaError("Kết nối cuộc gọi gặp sự cố.");
         });
         //  Listen for "callAccepted" event from the server (when the recipient accepts the call)
         handleCallAccepted = (data) => {
@@ -201,11 +254,23 @@ const CallDialog = ({
       } catch (error) {
         if (cancelled) return;
         if (error?.name === "NotAllowedError") {
-          setMediaError("Bạn chưa cho phép truy cập camera và micro.");
+          setMediaError(
+            isVideo
+              ? "Bạn chưa cho phép truy cập camera và micro."
+              : "Bạn chưa cho phép truy cập micro.",
+          );
         } else if (error?.name === "NotFoundError") {
-          setMediaError("Không tìm thấy camera trên thiết bị.");
+          setMediaError(
+            isVideo
+              ? "Không tìm thấy camera hoặc micro trên thiết bị."
+              : "Không tìm thấy micro trên thiết bị.",
+          );
         } else {
-          setMediaError("Không thể mở camera. Vui lòng kiểm tra lại thiết bị.");
+          setMediaError(
+            isVideo
+              ? "Không thể mở camera hoặc micro. Vui lòng kiểm tra lại thiết bị."
+              : "Không thể mở micro. Vui lòng kiểm tra lại thiết bị.",
+          );
         }
       }
     };
@@ -223,8 +288,17 @@ const CallDialog = ({
       localStreamRef.current = null;
       if (localVideoElement) localVideoElement.srcObject = null;
       if (remoteVideoElement) remoteVideoElement.srcObject = null;
+      if (remoteAudioElement) remoteAudioElement.srcObject = null;
+      setConnectedAt(null);
     };
-  }, [open, isVideo, callAttempt, friendInfo._id, type]);
+  }, [
+    open,
+    isVideo,
+    callAttempt,
+    friendInfo._id,
+    roomChatId,
+    signalingCallType,
+  ]);
 
   useEffect(() => {
     const handleIncomingCall = (data) => {
@@ -233,30 +307,52 @@ const CallDialog = ({
       setCaller(data); // Store caller's information in state.
       setCallerName(data.name); // Store caller's name.
       setCallerSignal(data.signal); // Store WebRTC signal data for the call.
-      setIncomingCallType(data.type || "video");
+      setIncomingCallType(
+        data.type === "audio" || data.type === "voice" ? "audio" : "video",
+      );
       setCallAccepted(false);
       //  Start playing ringtone
       ringtoneRef.current?.play();
     };
     //reject call
     const handleCallRejected = (data) => {
+      if (data.callId && callIdRef.current && data.callId !== callIdRef.current)
+        return;
       callIdRef.current = null;
       peerRef.current?.destroy();
       peerRef.current = null;
       localStreamRef.current?.getTracks().forEach((track) => track.stop());
       localStreamRef.current = null;
+      setStream(null);
+      setRemoteStream(null);
+      setConnectedAt(null);
       setCallRejectedPopUp(true);
       setCallrejectorData(data);
       ringtoneRef.current?.stop();
     };
     const handleUserUnavailable = (data) => {
       toast.info(data.message || "Người dùng không online!");
+      peerRef.current?.destroy();
+      peerRef.current = null;
+      localStreamRef.current?.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+      setStream(null);
+      setRemoteStream(null);
+      onClose?.();
     };
 
     const handleUserBusy = (data) => {
       toast.info(data.message || "Người dùng đang trong cuộc gọi khác!");
+      peerRef.current?.destroy();
+      peerRef.current = null;
+      localStreamRef.current?.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+      setStream(null);
+      setRemoteStream(null);
+      onClose?.();
     };
-    const handleCallEnded = () => {
+    const handleCallEnded = ({ callId } = {}) => {
+      if (callId && callIdRef.current && callId !== callIdRef.current) return;
       peerRef.current?.destroy();
       peerRef.current = null;
       localStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -267,6 +363,7 @@ const CallDialog = ({
       setCallAccepted(false);
       setReciveCall(false);
       setIncomingCallType(null);
+      setConnectedAt(null);
       ringtoneRef.current?.stop();
       onClose?.();
     };
@@ -285,8 +382,23 @@ const CallDialog = ({
       setCallAccepted(false);
       setReciveCall(false);
       setIncomingCallType(null);
+      setConnectedAt(null);
       ringtoneRef.current?.stop();
       onClose?.();
+    };
+    const handleSocketDisconnect = () => {
+      peerRef.current?.destroy();
+      peerRef.current = null;
+      localStreamRef.current?.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+      callIdRef.current = null;
+      setStream(null);
+      setRemoteStream(null);
+      setConnectedAt(null);
+      setCallAccepted(false);
+      setReciveCall(false);
+      ringtoneRef.current?.stop();
+      setMediaError("Mất kết nối tới máy chủ cuộc gọi.");
     };
     socket.on("makeUser", handleIncomingCall);
     socket.on("callRejected", handleCallRejected);
@@ -294,6 +406,7 @@ const CallDialog = ({
     socket.on("userBusy", handleUserBusy);
     socket.on("callEnded", handleCallEnded);
     socket.on("callAnsweredElsewhere", handleCallAnsweredElsewhere);
+    socket.on("disconnect", handleSocketDisconnect);
     return () => {
       socket.off("makeUser", handleIncomingCall);
       socket.off("callRejected", handleCallRejected);
@@ -301,6 +414,7 @@ const CallDialog = ({
       socket.off("userBusy", handleUserBusy);
       socket.off("callEnded", handleCallEnded);
       socket.off("callAnsweredElsewhere", handleCallAnsweredElsewhere);
+      socket.off("disconnect", handleSocketDisconnect);
     };
   }, [roomChatId, onClose]);
 
@@ -313,6 +427,19 @@ const CallDialog = ({
       remoteVideoRef.current.srcObject = remoteStream;
       remoteVideoRef.current.muted = false;
       remoteVideoRef.current.volume = speakerOn ? 1 : 0;
+      remoteVideoRef.current
+        .play()
+        .then(() => setAutoplayBlocked(false))
+        .catch(() => setAutoplayBlocked(true));
+    }
+    if (remoteAudioRef.current && remoteStream) {
+      remoteAudioRef.current.srcObject = remoteStream;
+      remoteAudioRef.current.muted = !speakerOn;
+      remoteAudioRef.current.volume = speakerOn ? 1 : 0;
+      remoteAudioRef.current
+        .play()
+        .then(() => setAutoplayBlocked(false))
+        .catch(() => setAutoplayBlocked(true));
     }
   }, [callAccepted, reciveCall, remoteStream, speakerOn, stream]);
 
@@ -392,20 +519,39 @@ const CallDialog = ({
       //  Handle the "signal" event (this occurs when the WebRTC handshake is completed)
       peer.on("signal", (data) => {
         //  Emit an "answeredCall" event to the server with necessary response details
-        socket.emit("answeredCall", {
-          callId: caller.callId,
-          signal: data,
-        });
+        socket.emit(
+          "answeredCall",
+          { callId: caller.callId, signal: data },
+          (response) => {
+            if (!response?.success) {
+              peer.destroy();
+              localStreamRef.current
+                ?.getTracks()
+                .forEach((track) => track.stop());
+              localStreamRef.current = null;
+              setStream(null);
+              setCallAccepted(false);
+              setMediaError(
+                response?.message || "Không thể chấp nhận cuộc gọi.",
+              );
+            }
+          },
+        );
       });
 
       //  Handle the "stream" event (this is triggered when the remote user's media stream is received)
-      peer.on("stream", (remoteStream) => {
-        setRemoteStream(remoteStream);
-        if (remoteVideoRef.current) {
-          remoteVideoRef.current.srcObject = remoteStream; //  Assign remote stream to video element
-          remoteVideoRef.current.muted = false; //  Ensure audio from the remote user is not muted
-          remoteVideoRef.current.volume = 1.0; //  Set volume to normal level
-        }
+      peer.on("stream", setRemoteStream);
+      peer.on("connect", () => setConnectedAt(Date.now()));
+      peer.on("error", () => {
+        if (callIdRef.current)
+          socket.emit("end-call", { callId: callIdRef.current });
+        callIdRef.current = null;
+        localStreamRef.current?.getTracks().forEach((track) => track.stop());
+        localStreamRef.current = null;
+        setStream(null);
+        setRemoteStream(null);
+        setConnectedAt(null);
+        setMediaError("Kết nối cuộc gọi gặp sự cố.");
       });
 
       //  If there's an incoming signal (from the caller), process it
@@ -421,14 +567,28 @@ const CallDialog = ({
 
       if (error?.name === "NotReadableError") {
         setMediaError(
-          "Camera hoặc micro đang được ứng dụng khác sử dụng. Hãy đóng ứng dụng đó rồi thử lại.",
+          isVideo
+            ? "Camera hoặc micro đang được ứng dụng khác sử dụng. Hãy đóng ứng dụng đó rồi thử lại."
+            : "Micro đang được ứng dụng khác sử dụng. Hãy đóng ứng dụng đó rồi thử lại.",
         );
       } else if (error?.name === "NotAllowedError") {
-        setMediaError("Bạn chưa cho phép truy cập camera hoặc micro.");
+        setMediaError(
+          isVideo
+            ? "Bạn chưa cho phép truy cập camera hoặc micro."
+            : "Bạn chưa cho phép truy cập micro.",
+        );
       } else if (error?.name === "NotFoundError") {
-        setMediaError("Không tìm thấy camera hoặc micro trên thiết bị.");
+        setMediaError(
+          isVideo
+            ? "Không tìm thấy camera hoặc micro trên thiết bị."
+            : "Không tìm thấy micro trên thiết bị.",
+        );
       } else {
-        setMediaError("Không thể mở camera hoặc micro. Vui lòng thử lại.");
+        setMediaError(
+          isVideo
+            ? "Không thể mở camera hoặc micro. Vui lòng thử lại."
+            : "Không thể mở micro. Vui lòng thử lại.",
+        );
       }
     } finally {
       setAcceptingCall(false);
@@ -479,6 +639,7 @@ const CallDialog = ({
     setCallAccepted(false);
     setReciveCall(false);
     setIncomingCallType(null);
+    setConnectedAt(null);
     onClose?.();
   };
 
@@ -494,7 +655,9 @@ const CallDialog = ({
           aria-label={`Cuộc gọi đến từ ${callerName}`}
         >
           <div className="flex flex-col items-center">
-            <p className="mb-2 text-xl font-black">Cuộc gọi đến...</p>
+            <p className="mb-2 text-xl font-black">
+              {isVideo ? "Cuộc gọi video đến..." : "Cuộc gọi thoại đến..."}
+            </p>
             <img
               src={caller?.profilepic || defaultAvatar}
               onError={(event) => {
@@ -539,7 +702,11 @@ const CallDialog = ({
           aria-label={`Cuộc gọi bị ${rejectorData?.name || "người nhận"} từ chối`}
         >
           <div className="flex flex-col items-center">
-            <p className="mb-2 text-xl font-black">Cuộc gọi bị từ chối</p>
+            <p className="mb-2 text-xl font-black">
+              {rejectorData?.reason === "timeout"
+                ? "Cuộc gọi không được trả lời"
+                : "Cuộc gọi bị từ chối"}
+            </p>
             <img
               src={
                 rejectorData?.profilepic ||
@@ -603,6 +770,14 @@ const CallDialog = ({
               className="absolute inset-0 h-full w-full object-cover"
             />
           )}
+          {!isVideo && (
+            <audio
+              ref={remoteAudioRef}
+              autoPlay
+              playsInline
+              className="hidden"
+            />
+          )}
 
           <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/55 to-transparent px-5 pb-10 pt-4">
             <div className="min-w-0">
@@ -655,7 +830,9 @@ const CallDialog = ({
             </h3>
             <p className="mt-2 text-sm text-white/70">
               {callAccepted
-                ? "Cuộc gọi đã kết nối"
+                ? connectedAt
+                  ? formatDuration(callDuration)
+                  : "Đang kết nối..."
                 : "Đang chờ người nhận trả lời..."}
             </p>
 
@@ -680,10 +857,27 @@ const CallDialog = ({
                 </span>
               </div>
             )}
-            {isVideo && mediaError && (
+            {mediaError && (
               <p className="mt-4 max-w-sm rounded-xl bg-red-500/15 px-4 py-2 text-center text-xs text-red-100">
                 {mediaError}
               </p>
+            )}
+            {autoplayBlocked && (
+              <button
+                type="button"
+                className="mt-3 rounded-lg bg-white/15 px-4 py-2 text-xs text-white hover:bg-white/25"
+                onClick={() => {
+                  const element = isVideo
+                    ? remoteVideoRef.current
+                    : remoteAudioRef.current;
+                  element
+                    ?.play()
+                    .then(() => setAutoplayBlocked(false))
+                    .catch(() => {});
+                }}
+              >
+                Bật âm thanh cuộc gọi
+              </button>
             )}
           </main>
 
@@ -712,7 +906,12 @@ const CallDialog = ({
               <CallControl
                 enabled={speakerOn}
                 label={speakerOn ? "Loa" : "Tắt loa"}
-                onClick={() => setSpeakerOn((current) => !current)}
+                onClick={() => {
+                  setSpeakerOn((current) => !current);
+                  remoteAudioRef.current
+                    ?.play()
+                    .catch(() => setAutoplayBlocked(true));
+                }}
               >
                 {speakerOn ? (
                   <IoVolumeHigh size={23} />
