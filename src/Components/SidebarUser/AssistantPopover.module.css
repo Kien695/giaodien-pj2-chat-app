@@ -1,0 +1,135 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 14px 16px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8faff;
+}
+
+.headerIcon {
+  display: grid;
+  flex: 0 0 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 10px;
+  background: #e9edff;
+  color: #4338ca;
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.title span {
+  display: block;
+  color: #53627a;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.body {
+  padding: 14px 16px 16px;
+}
+
+.freeLabel,
+.plusLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.freeLabel {
+  background: #eef2f7;
+  color: #42526a;
+}
+
+.plusLabel {
+  background: #eeeaff;
+  color: #5030a5;
+}
+
+.plusHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.price {
+  color: #5030a5;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.features {
+  display: grid;
+  gap: 7px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.features li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.featureIcon {
+  flex: 0 0 15px;
+  color: #536784;
+}
+
+.detail {
+  margin-inline-start: auto;
+  color: #53627a;
+  font-size: 11px;
+}
+
+.plusSection {
+  margin-top: 13px;
+  padding: 11px 12px;
+  border: 1px solid #eae5fa;
+  border-radius: 12px;
+  background: #faf8ff;
+}
+
+.upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  margin-top: 12px;
+  padding: 8px;
+  border: 0;
+  border-radius: 9px;
+  background: #294dba linear-gradient(110deg, #1254be, #4d37ac);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.upgrade:disabled {
+  cursor: wait;
+  opacity: 0.8;
+}
+
+.upgrade svg {
+  color: #ffe498;
+}

@@ -1,3 +1,8 @@
+import UserAvatar from "../../Components/UserAvatar";
+import { getGroupInvitePath } from "../../utils/groupInviteLink";
+import AssistantPopover from "../../Components/SidebarUser/AssistantPopover";
+import { AiChatComposer, AiQuickPrompts } from "../../Components/AiChat";
+import { isActivePlus } from "../../utils/aiPlan";
 import {
   Avatar,
   Button,
@@ -85,7 +90,7 @@ import { socket } from "../../socket";
 
 import useIsMobile from "../../Components/IsMobile";
 import CallDialog from "../../Components/CallDialog";
-import { LuPhone, LuVideo } from "react-icons/lu";
+import { LuPhone, LuSparkles, LuVideo } from "react-icons/lu";
 import {
   CHAT_FILE_ACCEPT,
   IMAGE_ACCEPT,
@@ -244,6 +249,7 @@ export default function ChatDetail() {
   const [dataUser, setDataUser] = useState([]);
   const [message, setMessage] = useState("");
   const [showPicker, setShowPicker] = useState(false);
+  const [assistantAnchor, setAssistantAnchor] = useState(null);
   const pickerWrapperRef = useRef(null);
   const [openImages, setOpenImages] = useState(true);
   const [openFiles, setOpenFiles] = useState(true);
@@ -256,6 +262,31 @@ export default function ChatDetail() {
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [newMessageCount, setNewMessageCount] = useState(0);
   const [roomInfo, setRoomInfo] = useState({});
+  const [aiPendingRoom, setAiPendingRoom] = useState(null);
+  const [aiLock, setAiLock] = useState(null);
+  const aiRequestRef = useRef(null);
+  const isAiRoom = roomInfo._id === roomChatId && roomInfo.typeRoom === "ai";
+  const hasPlus = isActivePlus(state);
+  const canUseAi = hasPlus &&
+    !(aiLock?.roomId === roomChatId && aiLock.expiresAt === state.aiPlusExpiredAt);
+  const aiBusy = aiPendingRoom === roomChatId;
+  const showPlusChatEffects = isAiRoom && canUseAi;
+
+  useEffect(() => {
+    if (!isAiRoom || !canUseAi || !state.aiPlusExpiredAt) return;
+    const expiry = Date.parse(state.aiPlusExpiredAt);
+    let timer;
+    function scheduleLock() {
+      const remaining = expiry - Date.now();
+      if (remaining <= 0) {
+        setAiLock({ roomId: roomChatId, expiresAt: state.aiPlusExpiredAt });
+      } else {
+        timer = setTimeout(scheduleLock, Math.min(remaining, 2_147_483_647));
+      }
+    }
+    scheduleLock();
+    return () => clearTimeout(timer);
+  }, [isAiRoom, canUseAi, roomChatId, state.aiPlusExpiredAt]);
   const [typing, setTyping] = useState({});
   const [images, setImages] = useState([]);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
@@ -805,6 +836,46 @@ export default function ChatDetail() {
       }
     }
   };
+  async function sendAiMessage(text) {
+    if (!isAiRoom || !canUseAi || aiRequestRef.current?.pending) return false;
+    const prompt = text.trim();
+    if (!prompt) return false;
+
+    const previous = aiRequestRef.current;
+    const clientMessageId = previous?.roomId === roomChatId && previous.prompt === prompt
+      ? previous.clientMessageId : window.crypto.randomUUID();
+    const request = { roomId: roomChatId, prompt, clientMessageId, pending: true };
+    aiRequestRef.current = request;
+    setAiPendingRoom(roomChatId);
+    try {
+      const { messages } = await postData(`/chat/${roomChatId}/ai-messages`, {
+        message: prompt,
+        clientMessageId,
+      });
+      if (activeRoomIdRef.current === roomChatId) {
+        const messagesWithSender = messages.map((entry, index) => ({
+          ...entry,
+          receivedLive: true,
+          user_id: index === 0 ? { _id: state._id, avatar: state.avatar }
+            : dataUser[0]?.user_id ?? { _id: entry.user_id, name: roomInfo.title, avatar: roomInfo.avatar },
+        }));
+        shouldScrollToBottomRef.current = true;
+        setChat((current) => appendUniqueMessages(current, messagesWithSender));
+      }
+      aiRequestRef.current = null;
+      return true;
+    } catch (error) {
+      request.pending = false;
+      if (["AI_PLUS_EXPIRED", "AI_PLUS_REQUIRED"].includes(error.response?.data?.code)) {
+        setAiLock({ roomId: roomChatId, expiresAt: state.aiPlusExpiredAt });
+      }
+      toast.error(error.response?.data?.message || "Không thể gửi tin nhắn cho Trợ lý AI.");
+      return false;
+    } finally {
+      setAiPendingRoom(null);
+    }
+  }
+
   // Gửi tin nhắn đến server
   const handleMessage = async () => {
     if (!socket || isUploadingImages) return;
@@ -827,7 +898,8 @@ export default function ChatDetail() {
         images: uploadedImages,
         roomChatId: roomChatId || null,
         file: "",
-        type: "text",
+        type: !uploadedImages.length && getGroupInvitePath(message, window.location.origin)
+          ? "invite" : "text",
       });
       // tắt typing ngay lập tức
       socket.emit("CLIENT_SEND_TYPING", false);
@@ -856,13 +928,20 @@ export default function ChatDetail() {
     if (!socket) return;
 
     const handleMessage = (data) => {
+      if (String(data.roomChatId) !== String(activeRoomIdRef.current)) return;
       const formatted = {
         ...data,
+        receivedLive: true,
 
         user_id:
           typeof data.user_id === "object"
             ? data.user_id
-            : { _id: data.user_id, avatar: data.avatar },
+            : {
+              _id: data.user_id,
+              avatar: data.avatar,
+              aiPlan: data.aiPlan,
+              aiPlusExpiredAt: data.aiPlusExpiredAt,
+            },
 
         // đảm bảo luôn là array
         images: Array.isArray(data.images) ? data.images : [],
@@ -1232,8 +1311,11 @@ export default function ChatDetail() {
     };
   }, [openInvite]);
   const filteredRooms = filterChatRooms(rooms, tab);
-  const inviteUrl = `${window.location.origin}/invite/${roomInfo?.inviteToken}`;
+  const inviteUrl = roomInfo._id === roomChatId && roomInfo.inviteToken
+    ? `${window.location.origin}/invite/${encodeURIComponent(roomInfo.inviteToken)}`
+    : "";
   const handleCopyInvite = () => {
+    if (!inviteUrl) return;
     navigator.clipboard
       .writeText(inviteUrl)
       .then(() => {
@@ -1245,7 +1327,7 @@ export default function ChatDetail() {
   };
 
   const handleSendLink = async () => {
-    if (socket) {
+    if (socket && inviteUrl) {
       emitChatMessage(
         {
           images: "",
@@ -1262,18 +1344,37 @@ export default function ChatDetail() {
     }
   };
 
-  // Enter group
-  const handleEnterGroup = () => {};
+  const assistantAction = hasPlus && (
+    <Tooltip title="Mở menu Trợ lý AI">
+      <button
+        type="button"
+        aria-label="Mở menu Trợ lý AI"
+        aria-haspopup="dialog"
+        aria-expanded={Boolean(assistantAnchor)}
+        onClick={(event) => setAssistantAnchor(event.currentTarget)}
+        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-blue-700 to-violet-700 text-white shadow-sm hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+      >
+        <LuSparkles size={16} aria-hidden="true" />
+      </button>
+    </Tooltip>
+  );
 
   return (
     <React.Fragment>
+      {hasPlus && (
+        <AssistantPopover
+          anchorEl={assistantAnchor}
+          onClose={() => setAssistantAnchor(null)}
+          placement="above"
+        />
+      )}
       <div className="chat-detail app-panel flex h-screen min-w-0 w-full">
         <div
           className={`flex  flex-col h-full border-r ${
             buttonActive || showMember ? "hidden md:flex md:w-2/3" : "w-full"
           }`}
         >
-          <div className="chat-header flex h-[72px] items-center justify-between px-5 py-1 border-b flex-shrink-0">
+          <div className={`chat-header flex h-[72px] items-center justify-between px-5 py-1 border-b flex-shrink-0 ${hasPlus ? "plus-chat-header" : ""}`}>
             <div className="flex gap-3 relative">
               {roomInfo.typeRoom === "group" ? (
                 <div className="flex gap-3 relative">
@@ -1410,15 +1511,9 @@ export default function ChatDetail() {
                             <IoArrowBack size={26} />
                           </button>
                         ) : (
-                          <img
-                            src={
-                              item.user_id.avatar ||
-                              "https://jbagy.me/wp-content/uploads/2025/03/Hinh-anh-avatar-nam-cute-5-1.jpg"
-                            }
-                            alt="avatar"
-                            className="w-[45px] rounded-full cursor-pointer"
-                            onClick={() => setOpenInfo(true)}
-                          />
+                          <button type="button" aria-label="Thông tin cá nhân" onClick={() => setOpenInfo(true)}>
+                            <UserAvatar user={item.user_id} className="!w-[45px] !h-[45px]" />
+                          </button>
                         )}
 
                         <InfoUser
@@ -1489,7 +1584,7 @@ export default function ChatDetail() {
                     <div
                       className="app-muted flex cursor-pointer items-center gap-1 text-[14px]"
                     >
-                      Dành cho công việc riêng
+                      {isAiRoom ? "Trợ lý AI · Plus" : "Dành cho công việc riêng"}
                     </div>
                   </div>
                 </div>
@@ -1497,7 +1592,13 @@ export default function ChatDetail() {
             </div>
 
             <div className="flex items-center gap-1">
-              {roomInfo.typeRoom !== "system" && (
+              {hasPlus && (
+                <span title="AI Plus" aria-label="AI Plus" className="mr-1 inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-100 bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+                  <LuSparkles size={13} aria-hidden="true" />
+                  <span className="hidden sm:inline">Plus</span>
+                </span>
+              )}
+              {roomInfo.typeRoom !== "system" && !isAiRoom && (
                 <>
                   <Tooltip title="Gọi thoại">
                     <button
@@ -1530,7 +1631,7 @@ export default function ChatDetail() {
                   <GrSearch />
                 </button>
               </Tooltip>
-              <Tooltip title="Thông tin hội thoại">
+              {!isAiRoom && <Tooltip title="Thông tin hội thoại">
                 <button
                   className={`chat-header-action ${buttonActive ? "is-active" : ""}`}
                   onClick={handleClickInfoChat}
@@ -1538,7 +1639,7 @@ export default function ChatDetail() {
                 >
                   <MdDevicesFold />
                 </button>
-              </Tooltip>
+              </Tooltip>}
             </div>
           </div>
           {messageSearchOpen && (
@@ -1552,15 +1653,17 @@ export default function ChatDetail() {
             <div
               ref={messageCanvasRef}
               onScroll={handleMessageCanvasScroll}
-              className="message-canvas flex h-full flex-col gap-2 overflow-y-auto px-5 pt-2"
-              style={{
+              className={`message-canvas flex h-full flex-col gap-2 overflow-y-auto px-5 pt-2 ${hasPlus ? "plus-chat-canvas" : ""} ${showPlusChatEffects ? "plus-ai-canvas" : ""}`}
+              style={hasPlus ? {
+                "--plus-chat-photo": !isAiRoom && useAvatarBg && state.avatar ? `url(${state.avatar})` : undefined,
+              } : {
                 backgroundRepeat: "no-repeat",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
 
                 //  CHỈ hiện avatar khi switch = true
                 backgroundImage:
-                  useAvatarBg && state.avatar ? `url(${state.avatar})` : "none",
+                  useAvatarBg && state.avatar ? `url(${state.avatar})` : undefined,
 
                 //  fallback màu nền
                 backgroundColor: "var(--chat-canvas)",
@@ -1578,6 +1681,9 @@ export default function ChatDetail() {
                   </button>
                 </div>
               )}
+              {isAiRoom && canUseAi && chat.length === 0 && (
+                <AiQuickPrompts onSend={sendAiMessage} busy={aiBusy} />
+              )}
               {chat.map((item, index) => {
                 if (item.type === "system") {
                   return (
@@ -1589,6 +1695,9 @@ export default function ChatDetail() {
                   );
                 }
                 const isMe = item.user_id._id === state._id;
+                const groupInvitePath = item.type === "invite" ||
+                  (item.type === "text" && !item.images?.length && !item.files?.length)
+                  ? getGroupInvitePath(item.content, window.location.origin) : null;
 
                 return (
                   <div
@@ -1598,16 +1707,10 @@ export default function ChatDetail() {
                       highlightedMessageId?.toString() === item._id?.toString()
                         ? "ring-2 ring-yellow-400 ring-offset-2"
                         : ""
-                    } ${isMe ? "justify-end" : "gap-2"} mb-2`}
+                    } ${isMe ? "justify-end" : "gap-2"} ${showPlusChatEffects && item.receivedLive ? "animate-message-pop" : ""} mb-2`}
                   >
                     {!isMe && (
-                      <img
-                        src={
-                          item.user_id.avatar ||
-                          "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSsGuNeeq7R_EoWkiZPOvfRF5B0ZSbLCwRAnA&s"
-                        }
-                        className="w-6 h-6 md:w-8 md:h-8 rounded-full"
-                      />
+                      <UserAvatar user={item.user_id} size="sm" fallbackSrc="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSsGuNeeq7R_EoWkiZPOvfRF5B0ZSbLCwRAnA&s" />
                     )}
 
                     <div
@@ -1617,7 +1720,9 @@ export default function ChatDetail() {
                         isMe
                           ? "rounded-xl rounded-br-none bg-[var(--surface-selected)]"
                           : "rounded-xl rounded-bl-none bg-[var(--surface-raised)]"
-                      } p-2 max-w-[60%]`}
+                      } ${showPlusChatEffects && !isMe ? "plus-ai-bubble" : ""} p-2 ${
+                        groupInvitePath && !item.deleted ? "w-48 min-w-0 max-w-[80%]" : "max-w-[60%]"
+                      }`}
                     >
                       {/* Nội dung text */}
 
@@ -1633,12 +1738,23 @@ export default function ChatDetail() {
                             <div
                               className="mb-1 text-[var(--text-primary)]"
                             >
-                              {item.type === "invite" ? (
-                                <div className="p-3 rounded-lg border">
-                                  <QRCode value={item.content} size={120} />
-                                  <Button onClick={handleEnterGroup}>
+                              {groupInvitePath ? (
+                                <div className="flex flex-col items-center gap-2.5 px-1 pt-1">
+                                  <div className="w-40 max-w-full rounded-lg bg-white p-4">
+                                    <QRCode
+                                      value={`${window.location.origin}${groupInvitePath}`}
+                                      size={128}
+                                      className="block h-auto w-full"
+                                      title="Mã QR mời tham gia nhóm"
+                                    />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(groupInvitePath)}
+                                    className="app-primary-button w-full rounded-lg px-2 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                                  >
                                     Tham gia nhóm
-                                  </Button>
+                                  </button>
                                 </div>
                               ) : (
                                 renderHighlightedText(
@@ -1850,6 +1966,16 @@ export default function ChatDetail() {
               )}
 
               {/* điểm cuộn đến */}
+              {isAiRoom && aiBusy && (
+                <div role="status" className="px-3 py-2 text-sm text-[var(--text-secondary)]">
+                  {showPlusChatEffects ? (
+                    <span className="inline-flex items-center gap-2">
+                      <LuSparkles className="animate-float-gentle text-indigo-500" size={16} aria-hidden="true" />
+                      <span className="plus-ai-thinking">Trợ lý AI đang suy nghĩ...</span>
+                    </span>
+                  ) : "AI đang trả lời..."}
+                </div>
+              )}
               <div ref={bottomRef}></div>
             </div>
             {newMessageCount > 0 && (
@@ -1866,6 +1992,9 @@ export default function ChatDetail() {
             )}
           </div>
 
+          {isAiRoom ? (
+            <AiChatComposer key={roomChatId} unlocked={canUseAi} busy={aiBusy} onSend={sendAiMessage} assistantAction={assistantAction} />
+          ) : (
           <div className="composer flex flex-col border-t h-[116px]">
             <div
               ref={pickerWrapperRef}
@@ -1942,6 +2071,7 @@ export default function ChatDetail() {
               />
 
               <MdOutlineOndemandVideo className="text-[18px] cursor-pointer" />
+              {assistantAction}
             </div>
 
             <div className="flex items-center gap-2  px-3 h-12">
@@ -1974,8 +2104,9 @@ export default function ChatDetail() {
               )}
             </div>
           </div>
+          )}
         </div>
-        {(buttonActive || showMember) &&
+        {!isAiRoom && (buttonActive || showMember) &&
           (showMember && roomInfo.typeRoom === "group" ? (
             <div className="w-full  md:w-1/3 h-full overflow-y-auto">
               <div className="flex h-[11%] gap-8 items-center border-b px-5 py-1 ">
@@ -2023,13 +2154,7 @@ export default function ChatDetail() {
                         key={item._id}
                         className="flex gap-2 items-center mb-4 relative group"
                       >
-                        <img
-                          src={
-                            item.user_id.avatar ||
-                            "https://jbagy.me/wp-content/uploads/2025/03/Hinh-anh-avatar-nam-cute-5-1.jpg"
-                          }
-                          className="w-[37px] rounded-full"
-                        />
+                        <UserAvatar user={item.user_id} className="!w-[37px] !h-[37px]" fallbackSrc="https://jbagy.me/wp-content/uploads/2025/03/Hinh-anh-avatar-nam-cute-5-1.jpg" />
 
                         <div className="flex flex-col">
                           <span className="text-[13px] font-[700]">
@@ -2382,12 +2507,13 @@ export default function ChatDetail() {
                     </div>
 
                     <div className="app-card break-all rounded-lg border p-3 text-sm">
-                      {inviteUrl}
+                      {inviteUrl || "Chưa lấy được liên kết nhóm."}
                     </div>
 
                     <div className="flex gap-3 mt-3">
                       <button
                         onClick={handleCopyInvite}
+                        disabled={!inviteUrl}
                         className="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-blue-500 text-white hover:bg-blue-600 transition"
                       >
                         <FaRegCopy />
@@ -2396,6 +2522,7 @@ export default function ChatDetail() {
 
                       <button
                         onClick={() => setOpenInvite(true)}
+                        disabled={!inviteUrl}
                         className="app-hover app-divider flex flex-1 items-center justify-center gap-2 rounded-lg border py-2 transition"
                       >
                         <FaShareAlt />
@@ -2440,15 +2567,9 @@ export default function ChatDetail() {
                   {dataUser?.map((item) => (
                     <>
                       <div className="flex flex-col gap-3 items-center justify-center py-5 border-b-8">
-                        <img
-                          src={
-                            item.user_id.avatar ||
-                            "https://jbagy.me/wp-content/uploads/2025/03/Hinh-anh-avatar-nam-cute-5-1.jpg"
-                          }
-                          alt="avatar"
-                          className="w-[45px] rounded-full cursor-pointer"
-                          onClick={() => setOpenInfo(true)}
-                        />
+                        <button type="button" aria-label="Thông tin cá nhân" onClick={() => setOpenInfo(true)}>
+                          <UserAvatar user={item.user_id} className="!w-[45px] !h-[45px]" />
+                        </button>
                         <InfoUser
                           open={openInfo}
                           onClose={() => setOpenInfo(false)}

@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import UserAvatar from "../UserAvatar";
+import { AiConversationPin } from "../AiChat";
+import { isActivePlus } from "../../utils/aiPlan";
 import { FcSearch } from "react-icons/fc";
 import {
   Link,
@@ -265,11 +268,12 @@ function SideBar() {
   return (
     <div className="conversation-layout flex min-w-0">
       <div
-        className={`conversation-sidebar w-full md:w-[340px] md:max-w-[340px] shrink-0 ${
-          roomChatId ? "hidden md:block" : "block"
+        className={`conversation-sidebar w-full md:w-[340px] md:max-w-[340px] shrink-0 flex-col ${
+          roomChatId ? "hidden md:flex" : "flex"
         } app-panel app-divider h-screen border-r`}
       >
         <Function setSearchText={setSearchText} setUser={setUser} />
+        {isActivePlus(state) && <AiConversationPin key={state._id} />}
 
         {searchText !== "" ? (
           <>
@@ -289,14 +293,7 @@ function SideBar() {
                         key={index}
                         className="app-card mx-3 flex h-[70px] w-full cursor-pointer items-center gap-3 rounded-md border px-3 py-4"
                       >
-                        <img
-                          src={
-                            item.avatar ||
-                            "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSsGuNeeq7R_EoWkiZPOvfRF5B0ZSbLCwRAnA&s"
-                          }
-                          alt="avatar"
-                          className="w-[40px] h-[40px] rounded-full"
-                        />
+                        <UserAvatar user={item} />
 
                         <div className="ml-4">
                           <div className="text-[14px] font-[500] ml-1">
@@ -426,8 +423,8 @@ function SideBar() {
             )}
           </>
         ) : (
-          <div className="h-[89%] ">
-            <div className="border-b-2 h-[5%] flex gap-2 px-3">
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex shrink-0 gap-2 border-b-2 px-3 py-1">
               <div
                 className={`text-[13px] font-[500] cursor-pointer ${
                   active == 1
@@ -449,9 +446,12 @@ function SideBar() {
                 Chưa đọc
               </div>
             </div>
-            <div className="h-[95%] overflow-y-scroll">
-              {rooms.map((item, index) => {
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {rooms.filter((room) => room.typeRoom !== "ai").map((item, index) => {
                 const unread = item?.unreadCount?.[state._id] || 0;
+                const member = item.users?.find(
+                  ({ user_id }) => user_id && user_id._id !== state._id,
+                )?.user_id;
 
                 return (
                   <div
@@ -463,15 +463,10 @@ function SideBar() {
                     <div
                       className={`conversation-item app-hover flex cursor-pointer gap-3 px-3 py-3 ${unread > 0 ? "app-selected" : ""}`}
                     >
-                      <img
-                        src={
-                          item?.avatar ||
-                          item?.users?.find((u) => u.user_id?._id !== state._id)
-                            ?.user_id?.avatar ||
-                          "https://jbagy.me/wp-content/uploads/2025/03/Hinh-anh-avatar-nam-cute-5-1.jpg"
-                        }
-                        alt=""
-                        className="w-[45px] rounded-full"
+                      <UserAvatar
+                        user={item.typeRoom === "friend" ? member : undefined}
+                        src={item.avatar || member?.avatar}
+                        className="!h-[45px] !w-[45px]"
                       />
                       <div className="flex flex-1 flex-col justify-between">
                         <div className="flex justify-between">

@@ -14,12 +14,16 @@ import ChatDetail from "../Page/ChatDetail";
 import Friend from "../Components/Friend";
 import Friends from "../Page/Friends";
 import Video from "../Page/Video";
+import VnpayReturn from "../Page/VnpayReturn";
+import GroupInvite from "../Page/GroupInvite";
 
 export const routes = [
   { path: "/auth", element: <Auth /> },
   { path: "/auth-success", element: <AuthSuccess /> },
   { path: "/verify", element: <Verify /> },
   { path: "/reset-password", element: <ResetPassword /> },
+  { path: "/vnpay-return", element: <VnpayReturn /> },
+  { path: "/invite/:inviteToken", element: <GroupInvite /> },
   {
     path: "/",
     element: (

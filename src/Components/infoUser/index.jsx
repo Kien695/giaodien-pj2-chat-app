@@ -1,5 +1,7 @@
 import * as React from "react";
 import dayjs from "dayjs";
+import UserAvatar from "../UserAvatar";
+import AiPlanStatus from "../AiPlanStatus";
 import Button from "@mui/material/Button";
 import { styled } from "@mui/material/styles";
 import Dialog from "@mui/material/Dialog";
@@ -267,16 +269,7 @@ export default function InfoUser({ open, onClose, user, type }) {
 
           <div className="absolute z-50 left-7 bottom-[-60px] flex gap-3 items-center justify-center">
             <div className="relative">
-              <img
-                src={
-                  previewAvatar
-                    ? previewAvatar
-                    : user?.avatar ||
-                      "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSsGuNeeq7R_EoWkiZPOvfRF5B0ZSbLCwRAnA&s"
-                }
-                alt="avatar"
-                className="rounded-full w-[80px] border-2"
-              />
+              <UserAvatar user={user} src={previewAvatar} size="lg" alt="Ảnh đại diện" className="border-2" />
               {loadingAvatar ? (
                 <div
                   className="overlay rounded-full absolute top-0 left-0 w-full h-full
@@ -315,6 +308,7 @@ export default function InfoUser({ open, onClose, user, type }) {
         </div>
         <div className="h-1px border-2 mt-7"></div>
         <div className="p-3">
+          {type === "personal" && <AiPlanStatus user={user} />}
           <div className="text-[16px] py-1 font-[500]">Thông tin cá nhân</div>
           <div className="flex flex-col">
             <div className="flex items-center py-1">

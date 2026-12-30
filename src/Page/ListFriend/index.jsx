@@ -1,3 +1,4 @@
+import UserAvatar from "../../Components/UserAvatar";
 import { Button, Menu, MenuItem } from "@mui/material";
 import { SiIconify } from "react-icons/si";
 import { GrImage } from "react-icons/gr";
@@ -62,14 +63,7 @@ export default function ListFriend() {
           >
             <Link to={`/chat/${item?.infoFriend?.room_chat_id}`}>
               <div className="flex items-center gap-4">
-                <img
-                  src={
-                    item.avatar ||
-                    "https://jbagy.me/wp-content/uploads/2025/03/Hinh-anh-avatar-nam-cute-5-1.jpg"
-                  }
-                  alt=""
-                  className="w-[45px] rounded-full"
-                />
+                <UserAvatar user={item} className="!w-[45px] !h-[45px]" fallbackSrc="https://jbagy.me/wp-content/uploads/2025/03/Hinh-anh-avatar-nam-cute-5-1.jpg" />
                 <div
                   className="text-[15px] font-[500] "
                   onClick={() =>

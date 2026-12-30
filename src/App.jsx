@@ -3,7 +3,7 @@ import { ThemeProvider } from "@mui/material/styles";
 import { socket } from "./socket.js";
 
 //toastyfy
-import { ToastContainer } from "react-toastify";
+import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
 import "./App.css";
@@ -140,6 +140,13 @@ function App() {
     const handleUserOffline = ({ userId, lastActive }) => {
       dispatch(setUserOffline({ userId, lastActive }));
     };
+    const handlePlusUpgraded = ({ aiPlan, aiPlusStartedAt, aiPlusExpiredAt, message }) => {
+      dispatch(setUser({ aiPlan, aiPlusStartedAt, aiPlusExpiredAt }));
+      toast.success(message, { toastId: "ai-plus-upgrade" });
+    };
+    const handlePlusExpired = () => {
+      dispatch(setUser({ aiPlan: "FREE", aiPlusStartedAt: null, aiPlusExpiredAt: null }));
+    };
     const handleDisconnect = () => {
       reconnectPendingRef.current = true;
     };
@@ -159,6 +166,8 @@ function App() {
     socket.on("SERVER_ONLINE_USERS", handleOnlineUsers);
     socket.on("SERVER_USER_ONLINE", handleUserOnline);
     socket.on("SERVER_USER_OFFLINE", handleUserOffline);
+    socket.on("SERVER_AI_PLUS_UPGRADED", handlePlusUpgraded);
+    socket.on("SERVER_AI_PLUS_EXPIRED", handlePlusExpired);
     socket.on("disconnect", handleDisconnect);
     socket.on("connect", handleConnect);
 
@@ -170,6 +179,8 @@ function App() {
       socket.off("SERVER_ONLINE_USERS", handleOnlineUsers);
       socket.off("SERVER_USER_ONLINE", handleUserOnline);
       socket.off("SERVER_USER_OFFLINE", handleUserOffline);
+      socket.off("SERVER_AI_PLUS_UPGRADED", handlePlusUpgraded);
+      socket.off("SERVER_AI_PLUS_EXPIRED", handlePlusExpired);
       socket.off("SERVER_RETURN_INFO_A", handleAdd);
       socket.off("SERVER_DELETE_INFO_A", handleDelete);
       socket.off("disconnect", handleDisconnect);

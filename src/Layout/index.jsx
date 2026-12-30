@@ -3,9 +3,12 @@ import SideBarUser from "../Components/SidebarUser";
 import { Outlet, useParams } from "react-router-dom";
 import { socket } from "../socket.js";
 import { useMatch } from "react-router-dom";
+import { useSelector } from "react-redux";
+import { isActivePlus } from "../utils/aiPlan";
 
 export default function Layout() {
   const { roomChatId } = useParams();
+  const hasPlus = useSelector(isCurrentUserPlus);
 
   const isChatDetail = useMatch("/chat/:id");
 
@@ -26,7 +29,11 @@ export default function Layout() {
   }, [roomChatId]);
 
   return (
-    <div className="app-shell flex h-screen max-h-screen overflow-hidden">
+    <div className={`app-shell plus-shell flex h-screen max-h-screen overflow-hidden ${hasPlus ? "plus-theme" : ""}`}>
+      <span
+        aria-hidden="true"
+        className={`plus-shell-accent bg-gradient-to-r from-blue-500 via-purple-500 to-pink-400 ${hasPlus ? "animate-gradient-flow" : ""}`}
+      />
       <SideBarUser hideBottomNav={!!isChatDetail} />
       <div className="min-w-0 flex-1">
         <Outlet />
@@ -34,3 +41,5 @@ export default function Layout() {
     </div>
   );
 }
+
+const isCurrentUserPlus = (state) => isActivePlus(state.user);

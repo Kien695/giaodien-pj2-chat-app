@@ -13,6 +13,9 @@ const initialState = {
   _id: "",
   isLogin: false,
   hasPasskey: false,
+  aiPlan: "FREE",
+  aiPlusStartedAt: null,
+  aiPlusExpiredAt: null,
 
   lengthAcceptFriend: 0,
   listFriend: [],

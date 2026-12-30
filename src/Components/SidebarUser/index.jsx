@@ -14,6 +14,11 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { socket } from "../../socket";
 import useIsMobile from "../IsMobile";
 import { LuClapperboard } from "react-icons/lu";
+import { PiCodesandboxLogoBold } from "react-icons/pi";
+import AssistantPopover from "./AssistantPopover";
+import { isActivePlus } from "../../utils/aiPlan";
+import UserAvatar from "../UserAvatar";
+import AiPlanStatus from "../AiPlanStatus";
 import {
   clearLocalPushSubscription,
   getStoredPushSubscriptionId,
@@ -26,8 +31,10 @@ export default function SideBarUser({ hideBottomNav }) {
   const [anchorEl, setAnchorEl] = useState(null);
   const [openInfo, setOpenInfo] = useState(false);
   const [openSetting, setOpenSetting] = useState(false);
+  const [assistantAnchor, setAssistantAnchor] = useState(null);
   const open = Boolean(anchorEl);
   const user = useSelector((state) => state.user);
+  const hasPlus = isActivePlus(user);
 
   const total = user.lengthAcceptFriend ?? 0;
 
@@ -65,17 +72,20 @@ export default function SideBarUser({ hideBottomNav }) {
     <>
       {/* Desktop */}
       {!isMobile && (
-        <aside className="primary-sidebar w-[68px] shrink-0 flex flex-col py-5 items-center justify-between bg-[#0068ff] h-screen">
+        <aside className={`primary-sidebar w-[68px] shrink-0 flex flex-col py-5 items-center justify-between h-screen ${
+          hasPlus ? "plus-rail bg-gradient-to-b from-slate-900 via-indigo-950 to-slate-900" : "bg-[#0068ff]"
+        }`}>
           <div className="flex flex-col items-center justify-center gap-3">
-            <img
-              src={
-                user.avatar ||
-                "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSsGuNeeq7R_EoWkiZPOvfRF5B0ZSbLCwRAnA&s"
-              }
-              alt="avatar"
-              className="h-10 w-10 rounded-full object-cover cursor-pointer ring-2 ring-white/80"
+            <button
+              type="button"
+              aria-label="Tài khoản của tôi"
+              aria-haspopup="menu"
+              aria-expanded={open}
+              className={`cursor-pointer rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-200 ${hasPlus ? "" : "ring-2 ring-white/80"}`}
               onClick={handleClick}
-            />
+            >
+              <UserAvatar user={user} className="plus-avatar-account" />
+            </button>
 
             <Menu
               id="basic-menu"
@@ -100,6 +110,9 @@ export default function SideBarUser({ hideBottomNav }) {
             >
               {/* Header */}
               <Box sx={{ px: 1.5, py: 1, fontWeight: 500 }}>{user.name}</Box>
+              <li className="px-3 pb-2">
+                <AiPlanStatus user={user} />
+              </li>
 
               <Divider sx={{ my: 0.3 }} />
 
@@ -128,12 +141,6 @@ export default function SideBarUser({ hideBottomNav }) {
                 Đăng xuất
               </MenuItem>
             </Menu>
-            <InfoUser
-              open={openInfo}
-              onClose={() => setOpenInfo(false)}
-              user={user}
-              type="personal"
-            />
             <NavLink
               to="/chat/"
               end={false}
@@ -174,6 +181,22 @@ export default function SideBarUser({ hideBottomNav }) {
           </div>
 
           <div className="flex flex-col items-center justify-center gap-3">
+            <Tooltip title="Trợ lí AI" placement="right-start">
+              <button
+                type="button"
+                className="cursor-pointer rounded-lg"
+                aria-label="Trợ lý AI"
+                aria-haspopup="dialog"
+                aria-expanded={Boolean(assistantAnchor)}
+                onClick={(event) => setAssistantAnchor(event.currentTarget)}
+              >
+                <PiCodesandboxLogoBold className="text-[26px] text-white" />
+              </button>
+            </Tooltip>
+            <AssistantPopover
+              anchorEl={assistantAnchor}
+              onClose={() => setAssistantAnchor(null)}
+            />
             <Tooltip title="My documents" placement="right-start">
               <Link to={`/chat/${documentId}`}>
                 <IoMdCloudOutline className="text-[26px] text-white" />
@@ -199,7 +222,9 @@ export default function SideBarUser({ hideBottomNav }) {
             to="/chat"
             className={({ isActive }) =>
               `mobile-nav-item flex flex-col items-center ${
-                isActive ? "text-[var(--primary)]" : "text-[var(--text-secondary)]"
+                isActive
+                  ? "text-[var(--primary)]"
+                  : "text-[var(--text-secondary)]"
               }`
             }
           >
@@ -211,7 +236,9 @@ export default function SideBarUser({ hideBottomNav }) {
             to="/friend"
             className={({ isActive }) =>
               `mobile-nav-item flex flex-col items-center relative ${
-                isActive ? "text-[var(--primary)]" : "text-[var(--text-secondary)]"
+                isActive
+                  ? "text-[var(--primary)]"
+                  : "text-[var(--text-secondary)]"
               }`
             }
           >
@@ -240,15 +267,11 @@ export default function SideBarUser({ hideBottomNav }) {
             }}
             className="mobile-nav-item flex flex-col items-center"
           >
-            <img
-              src={
-                user.avatar ||
-                "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSsGuNeeq7R_EoWkiZPOvfRF5B0ZSbLCwRAnA&s"
-              }
-              className="w-6 h-6 rounded-full"
-            />
+            <UserAvatar user={user} size="sm" className="plus-avatar-account" />
 
-            <span className="mt-1 text-[10px] text-[var(--text-secondary)]">Cá nhân</span>
+            <span className="mt-1 text-[10px] text-[var(--text-secondary)]">
+              Cá nhân
+            </span>
           </button>
         </nav>
       )}

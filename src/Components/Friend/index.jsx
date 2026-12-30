@@ -1,3 +1,4 @@
+import UserAvatar from "../UserAvatar";
 import React, { useEffect, useState } from "react";
 import Function from "../Function";
 import { Link, NavLink, Outlet, useParams } from "react-router-dom";
@@ -72,14 +73,7 @@ function Friend() {
                         key={index}
                         className="app-card mx-3 flex h-[70px] w-full cursor-pointer items-center gap-3 rounded-md border px-3 py-4"
                       >
-                        <img
-                          src={
-                            item.avatar ||
-                            "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSsGuNeeq7R_EoWkiZPOvfRF5B0ZSbLCwRAnA&s"
-                          }
-                          alt="avatar"
-                          className="w-[40px] h-[40px] rounded-full"
-                        />
+                        <UserAvatar user={item} fallbackSrc="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSsGuNeeq7R_EoWkiZPOvfRF5B0ZSbLCwRAnA&s" />
 
                         <div className="ml-4">
                           <div className="text-[14px] font-[500] ml-1">

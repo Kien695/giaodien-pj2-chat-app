@@ -1,3 +1,4 @@
+import UserAvatar from "../../Components/UserAvatar";
 import { Button } from "@mui/material";
 import React from "react";
 import { PiChatCenteredDotsThin } from "react-icons/pi";
@@ -81,14 +82,7 @@ export default function AddFriend() {
           >
             <div className="flex justify-between">
               <div className="flex items-center gap-4">
-                <img
-                  src={
-                    item.avatar ||
-                    "https://jbagy.me/wp-content/uploads/2025/03/Hinh-anh-avatar-nam-cute-5-1.jpg"
-                  }
-                  alt=""
-                  className="w-[45px] rounded-full"
-                />
+                <UserAvatar user={item} className="!w-[45px] !h-[45px]" fallbackSrc="https://jbagy.me/wp-content/uploads/2025/03/Hinh-anh-avatar-nam-cute-5-1.jpg" />
                 <div className="flex flex-col">
                   <span className="text-[15px] font-[500]">{item.name}</span>
                   <span className="app-muted text-[12px]">21/11</span>

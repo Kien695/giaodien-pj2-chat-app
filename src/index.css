@@ -1,3 +1,224 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Hiệu ứng AI Plus */
+.plus-shell {
+  position: relative;
+}
+
+.plus-shell-accent {
+  position: absolute;
+  z-index: 20;
+  inset: 0 0 auto;
+  height: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease;
+}
+
+.plus-theme .plus-shell-accent {
+  opacity: 1;
+}
+
+.animate-gradient-flow {
+  background-size: 200% 200%;
+  animation: gradient-flow 6s ease infinite;
+}
+
+.badge-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.badge-shimmer::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 32%, rgb(255 255 255 / 55%) 50%, transparent 68%);
+  pointer-events: none;
+  animation: shimmer-sweep 3s ease-in-out infinite;
+  content: "";
+}
+
+.plus-theme .plus-avatar-ring {
+  background: conic-gradient(from 30deg, #fcd98c, #a58bfa, #78b4ff, #fcd98c);
+  box-shadow: 0 0 8px rgb(139 92 246 / 24%);
+}
+
+.plus-theme .plus-avatar-account .plus-avatar-ring {
+  background: conic-gradient(from 30deg, #fff0ba, #e6a84c, #9863ed, #c8b5fb, #fff0ba);
+}
+
+.plus-theme .plus-avatar-account .plus-avatar-crown {
+  background: linear-gradient(145deg, #6541a7, #3c2675);
+  color: #fff1c5;
+}
+
+/* Chỉ xoay avatar tài khoản và avatar đang tương tác. */
+.plus-theme .plus-avatar-account .animate-spin-slow,
+.plus-theme .plus-avatar:hover .animate-spin-slow {
+  animation: spin-slow 8s linear infinite;
+}
+
+.animate-soft-glow {
+  position: relative;
+}
+
+/* Nhịp sáng dùng opacity trên bóng tĩnh để tránh vẽ lại box-shadow mỗi khung hình. */
+.plus-theme .animate-soft-glow::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 5px 17px rgb(99 102 241 / 30%);
+  pointer-events: none;
+  animation: soft-glow 3.5s ease-in-out infinite;
+  content: "";
+}
+
+.plus-ai-pin:hover,
+.plus-ai-pin:focus-visible {
+  box-shadow: 0 6px 16px rgb(109 40 217 / 14%);
+}
+
+.plus-rail .sidebar-action {
+  border: 1px solid transparent;
+}
+
+.plus-rail .sidebar-action[aria-current="page"] {
+  border-color: rgb(255 255 255 / 10%);
+  background: rgb(255 255 255 / 15%);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 24%);
+}
+
+.chat-header.plus-chat-header {
+  position: relative;
+  border-bottom-color: transparent;
+}
+
+.plus-chat-header::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6 55%, #f9a8d4);
+  pointer-events: none;
+  content: "";
+}
+
+.message-canvas.plus-chat-canvas {
+  --plus-chat-dot: rgb(71 85 105 / 10%);
+  --plus-chat-blue: rgb(59 130 246 / 10%);
+  --plus-chat-violet: rgb(139 92 246 / 9%);
+  background-image:
+    radial-gradient(circle, var(--plus-chat-dot) 0.7px, transparent 0.9px),
+    radial-gradient(ellipse at 94% 4%, var(--plus-chat-blue), transparent 49%),
+    radial-gradient(ellipse at 81% 19%, var(--plus-chat-violet), transparent 42%),
+    var(--plus-chat-photo, linear-gradient(transparent, transparent));
+  background-position: 0 0, center, center, center;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  background-size: 18px 18px, 100% 100%, 100% 100%, cover;
+}
+
+.plus-chat-canvas.plus-ai-canvas {
+  --plus-chat-violet: rgb(139 92 246 / 13%);
+}
+
+.dark .plus-chat-canvas {
+  --plus-chat-dot: rgb(165 180 252 / 12%);
+  --plus-chat-blue: rgb(59 130 246 / 15%);
+  --plus-chat-violet: rgb(139 92 246 / 13%);
+}
+
+.dark .plus-chat-canvas.plus-ai-canvas {
+  --plus-chat-violet: rgb(139 92 246 / 18%);
+}
+
+.plus-ai-bubble {
+  --ai-bubble-edge: linear-gradient(135deg, #b6cef7, #d5c7f3 65%, #f2cce7);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--surface-raised), var(--surface-raised)) padding-box,
+    var(--ai-bubble-edge) border-box;
+}
+
+.dark .plus-ai-bubble {
+  --ai-bubble-edge: linear-gradient(135deg, #456196, #614e87 65%, #774e73);
+}
+
+.animate-message-pop {
+  animation: message-pop 0.28s ease-out;
+}
+
+.animate-float-gentle {
+  animation: float-gentle 3s ease-in-out infinite;
+}
+
+@supports (background-clip: text) {
+  .plus-ai-thinking {
+    --ai-thinking-colors: #4338ca, #7e22ce, #3730a3, #4338ca;
+    background: linear-gradient(100deg, var(--ai-thinking-colors));
+    background-size: 220% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: plus-text-shimmer 3.5s linear infinite;
+  }
+
+  .dark .plus-ai-thinking {
+    --ai-thinking-colors: #a5b4fc, #e9b8ff, #aecbff, #a5b4fc;
+  }
+}
+
+@keyframes gradient-flow {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@keyframes shimmer-sweep {
+  0%, 48% { transform: translateX(-125%); }
+  83%, 100% { transform: translateX(125%); }
+}
+
+@keyframes spin-slow {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes soft-glow {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.65; }
+}
+
+@keyframes message-pop {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes float-gentle {
+  0%, 100% { transform: translateY(-2px); }
+  50% { transform: translateY(2px); }
+}
+
+@keyframes plus-text-shimmer {
+  to { background-position: 220% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plus-shell-accent {
+    transition: none;
+  }
+
+  .animate-gradient-flow,
+  .badge-shimmer::after,
+  .plus-theme .plus-avatar-account .animate-spin-slow,
+  .plus-theme .plus-avatar:hover .animate-spin-slow,
+  .plus-theme .animate-soft-glow::before,
+  .animate-message-pop,
+  .animate-float-gentle,
+  .plus-ai-thinking {
+    animation: none;
+  }
+
+  .badge-shimmer::after,
+  .plus-theme .animate-soft-glow::before {
+    opacity: 0;
+  }
+}
